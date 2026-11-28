@@ -9,7 +9,7 @@ RG_NAME="${1:?Usage: deploy-services.sh <rg> <aks> <acr-login>}"
 AKS_NAME="${2}"
 ACR_LOGIN="${3}"
 
-SELF_DIR="${BUILD_SOURCESDIRECTORY}/atlas-10-k8s-networking"
+SELF_DIR="${BUILD_SOURCESDIRECTORY}"
 K8S_DIR="${SELF_DIR}/k8s"
 
 echo "══════════════════════════════════════════════════"

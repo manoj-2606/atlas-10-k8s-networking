@@ -5,7 +5,8 @@
 ########################################################
 set -euo pipefail
 
-SELF_DIR="${BUILD_SOURCESDIRECTORY}/atlas-10-k8s-networking"
+SELF_DIR="${BUILD_SOURCESDIRECTORY}"
+K8S_DIR="${SELF_DIR}/k8s"
 
 echo "══════════════════════════════════════════════════"
 echo "  Atlas-10 — Deploy Ingress Resource"
