@@ -8,7 +8,6 @@ pool:
   vmImage: 'ubuntu-latest'
 
 variables:
-  - group: atlas-10-vars
   - name: TF_VERSION
     value: '1.9.8'
   - name: SERVICE_CONNECTION
@@ -16,7 +15,7 @@ variables:
 
 stages:
   - stage: Destroy
-    displayName: '💥 Destroy Atlas-10'
+    displayName: 'Destroy Atlas-10'
     jobs:
       - deployment: TerraformDestroy
         displayName: 'Terraform Destroy'

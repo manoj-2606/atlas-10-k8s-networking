@@ -9,7 +9,6 @@ pool:
   vmImage: 'ubuntu-latest'
 
 variables:
-  - group: atlas-10-vars
   - name: TF_VERSION
     value: '1.9.8'
   - name: SERVICE_CONNECTION
@@ -27,7 +26,7 @@ resources:
 # ═══════════════════════════════════════════════════════
 stages:
   - stage: Bootstrap
-    displayName: '🏗️ Bootstrap TF Backend'
+    displayName: 'Bootstrap TF Backend'
     jobs:
       - job: CreateBackend
         displayName: 'Create Storage Account'
@@ -50,7 +49,7 @@ stages:
   # Stage 2: Infrastructure — Terraform Apply
   # ═══════════════════════════════════════════════════════
   - stage: Infrastructure
-    displayName: '🔧 Infrastructure (Terraform)'
+    displayName: 'Infrastructure (Terraform)'
     dependsOn: Bootstrap
     jobs:
       - deployment: TerraformApply
@@ -79,7 +78,7 @@ stages:
   # Stage 3a: Build Backend (parallel)
   # ═══════════════════════════════════════════════════════
   - stage: BuildBackend
-    displayName: '🐳 Build Backend Image'
+    displayName: 'Build Backend Image'
     dependsOn: Infrastructure
     jobs:
       - job: BuildBE
@@ -105,7 +104,7 @@ stages:
   # Stage 3b: Build Frontend (parallel)
   # ═══════════════════════════════════════════════════════
   - stage: BuildFrontend
-    displayName: '🐳 Build Frontend Image'
+    displayName: 'Build Frontend Image'
     dependsOn: Infrastructure
     jobs:
       - job: BuildFE
@@ -130,7 +129,7 @@ stages:
   # Stage 3c: Install Ingress Controller (parallel)
   # ═══════════════════════════════════════════════════════
   - stage: InstallIngress
-    displayName: '🌐 Install Ingress Controller'
+    displayName: 'Install Ingress Controller'
     dependsOn: Infrastructure
     jobs:
       - job: Ingress
@@ -155,7 +154,7 @@ stages:
   # Stage 4: Deploy Services (no NetworkPolicy yet)
   # ═══════════════════════════════════════════════════════
   - stage: DeployServices
-    displayName: '🚀 Deploy Services'
+    displayName: 'Deploy Services'
     dependsOn:
       - Infrastructure
       - BuildBackend
@@ -183,7 +182,7 @@ stages:
   # Stage 5: Test Open Connectivity (baseline)
   # ═══════════════════════════════════════════════════════
   - stage: TestOpenConnectivity
-    displayName: '🧪 Test: Open Network'
+    displayName: 'Test: Open Network'
     dependsOn:
       - Infrastructure
       - DeployServices
@@ -210,7 +209,7 @@ stages:
   # Stage 6: Apply Deny-All
   # ═══════════════════════════════════════════════════════
   - stage: ApplyDenyAll
-    displayName: '🔒 Apply Deny-All'
+    displayName: 'Apply Deny-All'
     dependsOn:
       - Infrastructure
       - TestOpenConnectivity
@@ -237,7 +236,7 @@ stages:
   # Stage 7: Test All Blocked
   # ═══════════════════════════════════════════════════════
   - stage: TestAllBlocked
-    displayName: '🧪 Test: All Blocked'
+    displayName: 'Test: All Blocked'
     dependsOn:
       - Infrastructure
       - ApplyDenyAll
@@ -264,7 +263,7 @@ stages:
   # Stage 8: Allow Frontend → Backend
   # ═══════════════════════════════════════════════════════
   - stage: ApplyAllowFrontendBackend
-    displayName: '🔓 Allow Frontend→Backend'
+    displayName: 'Allow Frontend→Backend'
     dependsOn:
       - Infrastructure
       - TestAllBlocked
@@ -291,7 +290,7 @@ stages:
   # Stage 9: Test Frontend → Backend
   # ═══════════════════════════════════════════════════════
   - stage: TestFrontendToBackend
-    displayName: '🧪 Test: Partial Access'
+    displayName: 'Test: Partial Access'
     dependsOn:
       - Infrastructure
       - ApplyAllowFrontendBackend
@@ -318,7 +317,7 @@ stages:
   # Stage 10: Allow DNS + Allow Ingress
   # ═══════════════════════════════════════════════════════
   - stage: ApplyAllowDNSIngress
-    displayName: '🔓 Allow DNS + Ingress'
+    displayName: 'Allow DNS + Ingress'
     dependsOn:
       - Infrastructure
       - TestFrontendToBackend
@@ -345,7 +344,7 @@ stages:
   # Stage 11: Deploy Ingress Resource
   # ═══════════════════════════════════════════════════════
   - stage: DeployIngressResource
-    displayName: '🌐 Deploy Ingress Resource'
+    displayName: 'Deploy Ingress Resource'
     dependsOn:
       - Infrastructure
       - InstallIngress
@@ -373,7 +372,7 @@ stages:
   # Stage 12: Test Ingress
   # ═══════════════════════════════════════════════════════
   - stage: TestIngress
-    displayName: '🧪 Test: Ingress Access'
+    displayName: 'Test: Ingress Access'
     dependsOn:
       - Infrastructure
       - InstallIngress
@@ -402,7 +401,7 @@ stages:
   # Stage 13: Full Connectivity Test
   # ═══════════════════════════════════════════════════════
   - stage: FullConnectivityTest
-    displayName: '🧪 Full Connectivity Matrix'
+    displayName: 'Full Connectivity Matrix'
     dependsOn:
       - Infrastructure
       - InstallIngress
@@ -431,7 +430,7 @@ stages:
   # Stage 14: DNS Debug
   # ═══════════════════════════════════════════════════════
   - stage: DNSDebug
-    displayName: '🔍 CoreDNS Debug'
+    displayName: 'CoreDNS Debug'
     dependsOn:
       - Infrastructure
       - FullConnectivityTest
@@ -458,7 +457,7 @@ stages:
   # Stage 15: Verify
   # ═══════════════════════════════════════════════════════
   - stage: Verify
-    displayName: '✅ Final Verification'
+    displayName: 'Final Verification'
     dependsOn:
       - Infrastructure
       - DNSDebug
