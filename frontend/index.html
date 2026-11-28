@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atlas Frontend — Networking Demo</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0d1117; color: #c9d1d9; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 40px; max-width: 500px; text-align: center; }
+    h1 { color: #58a6ff; margin-bottom: 8px; font-size: 1.5rem; }
+    .tag { background: #238636; color: #fff; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; display: inline-block; margin: 8px 0 20px; }
+    .links { margin-top: 20px; }
+    .links a { color: #58a6ff; text-decoration: none; display: block; padding: 8px; margin: 4px 0; background: #21262d; border-radius: 6px; }
+    .links a:hover { background: #30363d; }
+    .footer { margin-top: 20px; color: #8b949e; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🌐 Atlas Frontend</h1>
+    <span class="tag">Networking Demo — P10</span>
+    <p>NGINX reverse proxy serving static content and forwarding <code>/api/*</code> to the backend service via Kubernetes DNS.</p>
+    <div class="links">
+      <a href="/api/health">/api/health — Backend Health Check</a>
+      <a href="/api/info">/api/info — Backend Service Info</a>
+      <a href="/api/metrics">/api/metrics — Backend Metrics</a>
+    </div>
+    <div class="footer">
+      Atlas-10: K8s Networking | Frontend → backend-svc.atlas.svc.cluster.local:8000
+    </div>
+  </div>
+</body>
+</html>
