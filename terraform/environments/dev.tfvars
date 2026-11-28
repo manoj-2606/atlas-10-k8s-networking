@@ -4,7 +4,7 @@ location               = "centralindia"
 aks_node_count         = 1
 aks_node_size          = "Standard_B2s"
 os_disk_size_gb        = 30
-aks_kubernetes_version = "1.31.2"
+aks_kubernetes_version = "1.36.5"
 
 tags = {
   project     = "atlas-10-k8s-networking"
