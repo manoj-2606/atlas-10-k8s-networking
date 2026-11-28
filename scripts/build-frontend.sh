@@ -21,6 +21,7 @@ curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/inst
 
 echo "[2/5] Building Docker image..."
 docker build -t "${IMAGE}" .
+docker tag "${IMAGE}" "${ACR_LOGIN}/atlas-frontend:latest"
 
 echo "[3/5] Trivy vulnerability scan..."
 trivy image --exit-code 0 --severity HIGH,CRITICAL "${IMAGE}" || true
@@ -31,6 +32,7 @@ trivy image --format cyclonedx --output frontend-sbom.json "${IMAGE}" || true
 echo "[5/5] Pushing to ACR..."
 az acr login --name "${ACR_NAME}"
 docker push "${IMAGE}"
+docker push "${ACR_LOGIN}/atlas-frontend:latest"
 
 echo "##vso[task.setvariable variable=FRONTEND_IMAGE;isOutput=true]${IMAGE}"
 echo "✅ Frontend image pushed: ${IMAGE}"

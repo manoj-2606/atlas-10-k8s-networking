@@ -36,6 +36,7 @@ cp "${SELF_DIR}/Dockerfile.backend" "${APP_DIR}/Dockerfile"
 
 echo "[4/7] Building Docker image..."
 docker build -t "${IMAGE}" .
+docker tag "${IMAGE}" "${ACR_LOGIN}/atlas-backend:latest"
 
 echo "[5/7] Trivy vulnerability scan..."
 trivy image --exit-code 0 --severity HIGH,CRITICAL "${IMAGE}" || true
@@ -46,6 +47,7 @@ trivy image --format cyclonedx --output backend-sbom.json "${IMAGE}" || true
 echo "[7/7] Pushing to ACR..."
 az acr login --name "${ACR_NAME}"
 docker push "${IMAGE}"
+docker push "${ACR_LOGIN}/atlas-backend:latest"
 
 echo "##vso[task.setvariable variable=BACKEND_IMAGE;isOutput=true]${IMAGE}"
 echo "✅ Backend image pushed: ${IMAGE}"
