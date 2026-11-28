@@ -12,7 +12,7 @@ echo "════════════════════════�
 echo "  Atlas-10 — Destroy Infrastructure"
 echo "══════════════════════════════════════════════════"
 
-export ARM_USE_OIDC=true
+export ARM_OIDC_TOKEN="$idToken"
 export ARM_CLIENT_ID="${servicePrincipalId}"
 export ARM_TENANT_ID="${tenantId}"
 export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
