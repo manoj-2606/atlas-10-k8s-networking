@@ -1,0 +1,25 @@
+# Atlas-10: Allow Ingress Controller → Frontend on port 80
+# Ingress controller lives in ingress-nginx namespace
+# K8s 1.21+ auto-labels namespaces with kubernetes.io/metadata.name
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-frontend
+  namespace: atlas
+  labels:
+    policy-type: allow
+    project: atlas-10-k8s-networking
+spec:
+  podSelector:
+    matchLabels:
+      app: atlas-frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 80

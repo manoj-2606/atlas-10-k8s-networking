@@ -1,0 +1,25 @@
+# Atlas-10: Allow DNS Egress — Required after deny-all
+# Without this, pods cannot resolve service names via CoreDNS
+# CoreDNS runs in kube-system namespace on port 53 (UDP + TCP)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: atlas
+  labels:
+    policy-type: allow
+    project: atlas-10-k8s-networking
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

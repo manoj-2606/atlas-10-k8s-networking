@@ -1,0 +1,9 @@
+# Atlas-10: Namespace — all resources scoped here
+# NetworkPolicies are namespace-scoped
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: atlas
+  labels:
+    project: atlas-10-k8s-networking
+    team: platform

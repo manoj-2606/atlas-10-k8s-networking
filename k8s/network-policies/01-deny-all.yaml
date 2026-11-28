@@ -1,0 +1,17 @@
+# Atlas-10: Default Deny All — Zero-Trust Baseline
+# Matches ALL pods (empty podSelector)
+# Blocks ALL ingress AND egress
+# After this: no pod can talk to anything, including DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-all
+  namespace: atlas
+  labels:
+    policy-type: baseline
+    project: atlas-10-k8s-networking
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

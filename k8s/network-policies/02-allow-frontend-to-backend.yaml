@@ -1,0 +1,53 @@
+# Atlas-10: Allow Frontend → Backend on port 8000
+# Two rules needed:
+#   1. Ingress on backend: accept traffic from frontend pods
+#   2. Egress on frontend: allow sending traffic to backend pods
+# Without BOTH, the connection fails even though one side allows it
+---
+# Rule 1: Backend accepts ingress from frontend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-to-backend-ingress
+  namespace: atlas
+  labels:
+    policy-type: allow
+    project: atlas-10-k8s-networking
+spec:
+  podSelector:
+    matchLabels:
+      app: atlas-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: atlas-frontend
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# Rule 2: Frontend allowed to send egress to backend
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-to-backend-egress
+  namespace: atlas
+  labels:
+    policy-type: allow
+    project: atlas-10-k8s-networking
+spec:
+  podSelector:
+    matchLabels:
+      app: atlas-frontend
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: atlas-backend
+      ports:
+        - protocol: TCP
+          port: 8000

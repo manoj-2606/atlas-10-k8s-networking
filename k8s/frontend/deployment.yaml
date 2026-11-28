@@ -1,0 +1,45 @@
+# Atlas-10: Frontend Deployment — NGINX reverse proxy
+# Labels critical: NetworkPolicy uses app=atlas-frontend to match pods
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atlas-frontend
+  namespace: atlas
+  labels:
+    app: atlas-frontend
+    project: atlas-10-k8s-networking
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: atlas-frontend
+  template:
+    metadata:
+      labels:
+        app: atlas-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: __ACR_LOGIN_SERVER__/atlas-frontend:latest
+          ports:
+            - containerPort: 80
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /nginx-health
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /nginx-health
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
