@@ -10,17 +10,17 @@ echo "════════════════════════�
 
 echo ""
 echo "[1/4] /etc/resolv.conf from a pod:"
-kubectl run dns-resolv --image=busybox:1.36 --rm --restart=Never -n atlas -q -- \
+kubectl run dns-resolv --image=busybox:1.36 --rm -i --restart=Never -n atlas -- \
   cat /etc/resolv.conf
 echo ""
 
 echo "[2/4] Short name resolution (backend-svc):"
-kubectl run dns-short --image=busybox:1.36 --rm --restart=Never -n atlas -q -- \
+kubectl run dns-short --image=busybox:1.36 --rm -i --restart=Never -n atlas -- \
   nslookup backend-svc 2>&1 || true
 echo ""
 
 echo "[3/4] FQDN resolution (backend-svc.atlas.svc.cluster.local):"
-kubectl run dns-fqdn --image=busybox:1.36 --rm --restart=Never -n atlas -q -- \
+kubectl run dns-fqdn --image=busybox:1.36 --rm -i --restart=Never -n atlas -- \
   nslookup backend-svc.atlas.svc.cluster.local 2>&1 || true
 echo ""
 
