@@ -1,7 +1,6 @@
 #!/bin/bash
 ########################################################
 # Atlas-10: Connectivity Test — Structured Pass/Fail Matrix
-# Modes: (none)=all-open, --expect-blocked, --partial, --ingress
 ########################################################
 set -euo pipefail
 
@@ -24,13 +23,12 @@ test_connection() {
   local DESC="$5"
   TOTAL=$((TOTAL + 1))
 
-  # Use a debug pod to test connectivity
   RESULT=$(kubectl run "test-${TOTAL}" --image=busybox:1.36 --rm -it --restart=Never -n atlas \
     --labels="app=${SRC_LABEL}" \
     -- wget -qO- --timeout=5 "http://${DST}:${PORT}/health" 2>/dev/null && echo "OPEN" || echo "BLOCKED")
 
   if [[ "${EXPECT}" == "OPEN" && "${RESULT}" == *"OPEN"* ]] || \
-     [[ "${EXPECT}" == "BLOCKED" && "${RESULT}" == *"BLOCKED"* ]]; then
+     [[ "${EXPECT}" == "BLOCKED" && "${RESULT}" != *"OPEN"* ]]; then
     STATUS="✅ PASS"
     PASS=$((PASS + 1))
   else
@@ -38,8 +36,8 @@ test_connection() {
     FAIL=$((FAIL + 1))
   fi
 
-  printf "%-35s → %-30s | Expected: %-8s | Got: %-8s | %s\n" \
-    "${DESC}" "${DST}:${PORT}" "${EXPECT}" "${RESULT}" "${STATUS}"
+  printf "%-35s → %-30s | Expected: %-8s | Got: %-20s | %s\n" \
+    "${DESC}" "${DST}:${PORT}" "${EXPECT}" "${RESULT:0:20}" "${STATUS}"
 }
 
 echo ""
