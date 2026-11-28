@@ -1,7 +1,6 @@
 #!/bin/bash
 ########################################################
 # Atlas-10: Build Backend Image — Vendor Dockerfile
-# Pre-downloads pip wheels, offline install, Trivy scan
 ########################################################
 set -euo pipefail
 
@@ -18,8 +17,10 @@ echo "════════════════════════�
 
 cd "${APP_DIR}"
 
-# Vendor pip wheels
-echo "[1/5] Downloading pip wheels..."
+echo "[1/7] Installing Trivy..."
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+echo "[2/7] Downloading pip wheels..."
 mkdir -p wheels
 pip download -r requirements.txt \
   --python-version 312 --implementation cp --abi cp312 \
@@ -30,16 +31,19 @@ pip download -r requirements.txt \
   --no-binary=:all: -d wheels/ 2>/dev/null || \
 pip download -r requirements.txt -d wheels/
 
-echo "[2/5] Building Docker image..."
-docker build -t "${IMAGE}" -f Dockerfile .
+echo "[3/7] Copy vendor Dockerfile..."
+cp "${SELF_DIR}/Dockerfile.backend" "${APP_DIR}/Dockerfile"
 
-echo "[3/5] Trivy vulnerability scan..."
+echo "[4/7] Building Docker image..."
+docker build -t "${IMAGE}" .
+
+echo "[5/7] Trivy vulnerability scan..."
 trivy image --exit-code 0 --severity HIGH,CRITICAL "${IMAGE}" || true
 
-echo "[4/5] Generating SBOM..."
+echo "[6/7] Generating SBOM..."
 trivy image --format cyclonedx --output backend-sbom.json "${IMAGE}" || true
 
-echo "[5/5] Pushing to ACR..."
+echo "[7/7] Pushing to ACR..."
 az acr login --name "${ACR_NAME}"
 docker push "${IMAGE}"
 

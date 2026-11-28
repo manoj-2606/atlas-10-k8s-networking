@@ -7,7 +7,7 @@ set -euo pipefail
 ACR_LOGIN="${1:?Usage: build-frontend.sh <acr-login-server> <acr-name>}"
 ACR_NAME="${2:?Usage: build-frontend.sh <acr-login-server> <acr-name>}"
 
-SELF_DIR="${BUILD_SOURCESDIRECTORY}/atlas-10-k8s-networking"
+SELF_DIR="${BUILD_SOURCESDIRECTORY}"
 IMAGE="${ACR_LOGIN}/atlas-frontend:${BUILD_BUILDID:-latest}"
 
 echo "══════════════════════════════════════════════════"
@@ -16,16 +16,19 @@ echo "════════════════════════�
 
 cd "${SELF_DIR}/frontend"
 
-echo "[1/4] Building Docker image..."
+echo "[1/5] Installing Trivy..."
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+echo "[2/5] Building Docker image..."
 docker build -t "${IMAGE}" .
 
-echo "[2/4] Trivy vulnerability scan..."
+echo "[3/5] Trivy vulnerability scan..."
 trivy image --exit-code 0 --severity HIGH,CRITICAL "${IMAGE}" || true
 
-echo "[3/4] Generating SBOM..."
+echo "[4/5] Generating SBOM..."
 trivy image --format cyclonedx --output frontend-sbom.json "${IMAGE}" || true
 
-echo "[4/4] Pushing to ACR..."
+echo "[5/5] Pushing to ACR..."
 az acr login --name "${ACR_NAME}"
 docker push "${IMAGE}"
 
