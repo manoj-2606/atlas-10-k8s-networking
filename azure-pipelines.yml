@@ -17,9 +17,9 @@ variables:
 resources:
   repositories:
     - repository: app
-      type: github
-      name: manoj-2606/atlas-platform-app
-      endpoint: github-connection
+      type: git
+      name: Atlas-Platform/atlas-platform-app
+      ref: main
 
 # ═══════════════════════════════════════════════════════
 # Stage 1: Bootstrap — Create TF backend storage
