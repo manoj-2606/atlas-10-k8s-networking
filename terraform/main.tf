@@ -27,7 +27,6 @@ provider "azurerm" {
   use_oidc = true
 }
 
-# ── Shared infrastructure module ──────────────────────
 module "infra" {
   source = "git::https://github.com/manoj-2606/atlas-infra-base.git"
 
@@ -38,5 +37,6 @@ module "infra" {
   aks_node_count         = var.aks_node_count
   aks_node_size          = var.aks_node_size
   os_disk_size_gb        = var.os_disk_size_gb
+  network_policy         = "calico"
   tags                   = var.tags
 }
