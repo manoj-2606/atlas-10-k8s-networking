@@ -17,6 +17,7 @@ export ARM_USE_OIDC=true
 export ARM_CLIENT_ID="${servicePrincipalId}"
 export ARM_TENANT_ID="${tenantId}"
 export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+export ARM_OIDC_TOKEN="$idToken"
 
 cd "${TF_DIR}"
 
@@ -44,12 +45,10 @@ RG_NAME=$(terraform output -raw resource_group_name)
 ACR_NAME=$(terraform output -raw acr_name)
 ACR_LOGIN=$(terraform output -raw acr_login_server)
 AKS_NAME=$(terraform output -raw aks_cluster_name)
-AKS_FQDN=$(terraform output -raw aks_fqdn)
 
 echo "##vso[task.setvariable variable=RG_NAME;isOutput=true]${RG_NAME}"
 echo "##vso[task.setvariable variable=ACR_NAME;isOutput=true]${ACR_NAME}"
 echo "##vso[task.setvariable variable=ACR_LOGIN;isOutput=true]${ACR_LOGIN}"
 echo "##vso[task.setvariable variable=AKS_NAME;isOutput=true]${AKS_NAME}"
-echo "##vso[task.setvariable variable=AKS_FQDN;isOutput=true]${AKS_FQDN}"
 
 echo "✅ Infrastructure ready: AKS=${AKS_NAME} ACR=${ACR_LOGIN}"
