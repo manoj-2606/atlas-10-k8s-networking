@@ -1,0 +1,500 @@
+########################################################
+# Atlas-10: Kubernetes Networking — Deploy Pipeline
+# Progressive Staged Verification — 17 Stages
+# Pattern: deploy layer → verify → deploy next layer
+########################################################
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - group: atlas-10-vars
+  - name: TF_VERSION
+    value: '1.9.8'
+  - name: SERVICE_CONNECTION
+    value: 'MI-ADO-API'
+
+resources:
+  repositories:
+    - repository: app
+      type: github
+      name: manoj-2606/atlas-platform-app
+      endpoint: github-connection
+
+# ═══════════════════════════════════════════════════════
+# Stage 1: Bootstrap — Create TF backend storage
+# ═══════════════════════════════════════════════════════
+stages:
+  - stage: Bootstrap
+    displayName: '🏗️ Bootstrap TF Backend'
+    jobs:
+      - job: CreateBackend
+        displayName: 'Create Storage Account'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Create TF state storage (idempotent)'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az group create --name rg-atlas-tfstate --location centralindia --output none 2>/dev/null || true
+                az storage account create --name atlastfstate2606 --resource-group rg-atlas-tfstate \
+                  --location centralindia --sku Standard_LRS --output none 2>/dev/null || true
+                az storage container create --name tfstate --account-name atlastfstate2606 --output none 2>/dev/null || true
+                echo "✅ TF backend ready"
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 2: Infrastructure — Terraform Apply
+  # ═══════════════════════════════════════════════════════
+  - stage: Infrastructure
+    displayName: '🔧 Infrastructure (Terraform)'
+    dependsOn: Bootstrap
+    jobs:
+      - deployment: TerraformApply
+        displayName: 'Provision AKS + ACR'
+        environment: atlas-10-deploy
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: TerraformInstaller@1
+                  displayName: 'Install Terraform $(TF_VERSION)'
+                  inputs:
+                    terraformVersion: $(TF_VERSION)
+                - task: AzureCLI@2
+                  name: TerraformApply
+                  displayName: 'Terraform Init + Apply'
+                  inputs:
+                    azureSubscription: $(SERVICE_CONNECTION)
+                    scriptType: bash
+                    addSpnToEnvironment: true
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/infra.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 3a: Build Backend (parallel)
+  # ═══════════════════════════════════════════════════════
+  - stage: BuildBackend
+    displayName: '🐳 Build Backend Image'
+    dependsOn: Infrastructure
+    jobs:
+      - job: BuildBE
+        displayName: 'Vendor + Build + Scan + Push'
+        variables:
+          ACR_LOGIN: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.ACR_LOGIN']]
+          ACR_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.ACR_NAME']]
+        steps:
+          - checkout: self
+          - checkout: app
+          - task: AzureCLI@2
+            name: BuildBE
+            displayName: 'Build Backend'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: scriptPath
+              scriptPath: atlas-10-k8s-networking/scripts/build-backend.sh
+              arguments: '$(ACR_LOGIN) $(ACR_NAME)'
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 3b: Build Frontend (parallel)
+  # ═══════════════════════════════════════════════════════
+  - stage: BuildFrontend
+    displayName: '🐳 Build Frontend Image'
+    dependsOn: Infrastructure
+    jobs:
+      - job: BuildFE
+        displayName: 'Build + Scan + Push'
+        variables:
+          ACR_LOGIN: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.ACR_LOGIN']]
+          ACR_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.ACR_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            name: BuildFE
+            displayName: 'Build Frontend'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: scriptPath
+              scriptPath: scripts/build-frontend.sh
+              arguments: '$(ACR_LOGIN) $(ACR_NAME)'
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 3c: Install Ingress Controller (parallel)
+  # ═══════════════════════════════════════════════════════
+  - stage: InstallIngress
+    displayName: '🌐 Install Ingress Controller'
+    dependsOn: Infrastructure
+    jobs:
+      - job: Ingress
+        displayName: 'Helm Install NGINX Ingress'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            name: Ingress
+            displayName: 'Install NGINX Ingress'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: scriptPath
+              scriptPath: scripts/install-ingress.sh
+              arguments: '$(RG_NAME) $(AKS_NAME)'
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 4: Deploy Services (no NetworkPolicy yet)
+  # ═══════════════════════════════════════════════════════
+  - stage: DeployServices
+    displayName: '🚀 Deploy Services'
+    dependsOn:
+      - Infrastructure
+      - BuildBackend
+      - BuildFrontend
+    jobs:
+      - job: Deploy
+        displayName: 'kubectl apply (backend + frontend)'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+          ACR_LOGIN: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.ACR_LOGIN']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Deploy Services'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: scriptPath
+              scriptPath: scripts/deploy-services.sh
+              arguments: '$(RG_NAME) $(AKS_NAME) $(ACR_LOGIN)'
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 5: Test Open Connectivity (baseline)
+  # ═══════════════════════════════════════════════════════
+  - stage: TestOpenConnectivity
+    displayName: '🧪 Test: Open Network'
+    dependsOn:
+      - Infrastructure
+      - DeployServices
+    jobs:
+      - job: TestOpen
+        displayName: 'All paths should work'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Test Open Connectivity'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/test-connectivity.sh open
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 6: Apply Deny-All
+  # ═══════════════════════════════════════════════════════
+  - stage: ApplyDenyAll
+    displayName: '🔒 Apply Deny-All'
+    dependsOn:
+      - Infrastructure
+      - TestOpenConnectivity
+    jobs:
+      - job: DenyAll
+        displayName: 'Zero-trust baseline'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Apply deny-all'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/apply-deny-all.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 7: Test All Blocked
+  # ═══════════════════════════════════════════════════════
+  - stage: TestAllBlocked
+    displayName: '🧪 Test: All Blocked'
+    dependsOn:
+      - Infrastructure
+      - ApplyDenyAll
+    jobs:
+      - job: TestBlocked
+        displayName: 'Everything should fail'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Test All Blocked'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/test-connectivity.sh --expect-blocked
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 8: Allow Frontend → Backend
+  # ═══════════════════════════════════════════════════════
+  - stage: ApplyAllowFrontendBackend
+    displayName: '🔓 Allow Frontend→Backend'
+    dependsOn:
+      - Infrastructure
+      - TestAllBlocked
+    jobs:
+      - job: AllowFeBe
+        displayName: 'Open frontend→backend path'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Apply allow-frontend-to-backend'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/apply-allow-frontend-backend.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 9: Test Frontend → Backend
+  # ═══════════════════════════════════════════════════════
+  - stage: TestFrontendToBackend
+    displayName: '🧪 Test: Partial Access'
+    dependsOn:
+      - Infrastructure
+      - ApplyAllowFrontendBackend
+    jobs:
+      - job: TestPartial
+        displayName: 'frontend→backend: open | backend→frontend: blocked'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Test Partial Connectivity'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/test-connectivity.sh --partial
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 10: Allow DNS + Allow Ingress
+  # ═══════════════════════════════════════════════════════
+  - stage: ApplyAllowDNSIngress
+    displayName: '🔓 Allow DNS + Ingress'
+    dependsOn:
+      - Infrastructure
+      - TestFrontendToBackend
+    jobs:
+      - job: AllowDNSIngress
+        displayName: 'Open DNS + ingress paths'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Apply DNS + Ingress policies'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/apply-allow-ingress.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 11: Deploy Ingress Resource
+  # ═══════════════════════════════════════════════════════
+  - stage: DeployIngressResource
+    displayName: '🌐 Deploy Ingress Resource'
+    dependsOn:
+      - Infrastructure
+      - InstallIngress
+      - ApplyAllowDNSIngress
+    jobs:
+      - job: IngressResource
+        displayName: 'kubectl apply ingress.yaml'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Deploy Ingress'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/deploy-ingress-resource.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 12: Test Ingress
+  # ═══════════════════════════════════════════════════════
+  - stage: TestIngress
+    displayName: '🧪 Test: Ingress Access'
+    dependsOn:
+      - Infrastructure
+      - InstallIngress
+      - DeployIngressResource
+    jobs:
+      - job: TestExt
+        displayName: 'External access via Ingress IP'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+          INGRESS_IP: $[stageDependencies.InstallIngress.Ingress.outputs['Ingress.INGRESS_IP']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Test Ingress'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/test-connectivity.sh --ingress $(INGRESS_IP)
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 13: Full Connectivity Test
+  # ═══════════════════════════════════════════════════════
+  - stage: FullConnectivityTest
+    displayName: '🧪 Full Connectivity Matrix'
+    dependsOn:
+      - Infrastructure
+      - InstallIngress
+      - TestIngress
+    jobs:
+      - job: FullTest
+        displayName: 'All paths: pass/fail matrix'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+          INGRESS_IP: $[stageDependencies.InstallIngress.Ingress.outputs['Ingress.INGRESS_IP']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'Full Connectivity Test'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/full-connectivity-test.sh $(INGRESS_IP)
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 14: DNS Debug
+  # ═══════════════════════════════════════════════════════
+  - stage: DNSDebug
+    displayName: '🔍 CoreDNS Debug'
+    dependsOn:
+      - Infrastructure
+      - FullConnectivityTest
+    jobs:
+      - job: DNS
+        displayName: 'DNS resolution tests'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - checkout: self
+          - task: AzureCLI@2
+            displayName: 'DNS Debug'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                bash scripts/dns-debug.sh
+
+  # ═══════════════════════════════════════════════════════
+  # Stage 15: Verify
+  # ═══════════════════════════════════════════════════════
+  - stage: Verify
+    displayName: '✅ Final Verification'
+    dependsOn:
+      - Infrastructure
+      - DNSDebug
+    jobs:
+      - job: Verify
+        displayName: 'All components healthy'
+        variables:
+          RG_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.RG_NAME']]
+          AKS_NAME: $[stageDependencies.Infrastructure.TerraformApply.outputs['TerraformApply.TerraformApply.AKS_NAME']]
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Final Status'
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                az aks get-credentials --resource-group $(RG_NAME) --name $(AKS_NAME) --overwrite-existing
+                echo "═══════════════════════════════════════════════"
+                echo " Atlas-10 — Final Verification"
+                echo "═══════════════════════════════════════════════"
+                echo ""
+                echo "Pods:"
+                kubectl get pods -n atlas -o wide
+                echo ""
+                echo "Services:"
+                kubectl get svc -n atlas
+                echo ""
+                echo "Network Policies:"
+                kubectl get networkpolicies -n atlas
+                echo ""
+                echo "Ingress:"
+                kubectl get ingress -n atlas
+                echo ""
+                echo "✅ Atlas-10: Kubernetes Networking — COMPLETE"
